@@ -6,6 +6,7 @@ jobs:
     macos:
       xcode: "26.6"
     resource_class: m4pro.medium
+    working_directory: ~/project
 
     steps:
       - checkout
@@ -13,6 +14,7 @@ jobs:
       - run:
           name: Test PocketFold
           command: |
+            cd PocketFold-v0.1
             python3 -m unittest discover -s tests -v
             swift test --package-path mobile-layout
 
@@ -52,12 +54,12 @@ jobs:
           name: Apply PocketFold branding
           command: |
             mkdir -p output
-            python3 tools/brand_ipa.py upstream/artifacts/Neroli-unsigned.ipa output/PocketFold-unsigned.ipa --name PocketFold
+            python3 PocketFold-v0.1/tools/brand_ipa.py upstream/artifacts/Neroli-unsigned.ipa output/PocketFold-unsigned.ipa --name PocketFold
             git -C upstream rev-parse HEAD > output/source-revisions.txt
             git -C upstream submodule status --recursive >> output/source-revisions.txt
             cp upstream/LICENSE.txt output/UPSTREAM-LICENSE.txt
-            cp LICENSE output/KIT-LICENSE.txt
-            cp README.md output/README.md
+            cp PocketFold-v0.1/LICENSE output/KIT-LICENSE.txt
+            cp PocketFold-v0.1/README.md output/README.md
 
       - store_artifacts:
           path: output
