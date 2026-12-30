@@ -1,4 +1,5 @@
 import Foundation
+import CoreGraphics
 
 /// A geometry-only presentation policy for two real emulator framebuffers.
 /// No game code, assets, renderer, or input driver is implemented here.
