@@ -1,4 +1,5 @@
 import XCTest
+import CoreGraphics
 @testable import MobileLayout
 
 final class MobileLayoutTests: XCTestCase {
