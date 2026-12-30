@@ -1,0 +1,68 @@
+
+version: 2.1
+
+jobs:
+  build:
+    macos:
+      xcode: "26.6"
+    resource_class: m4pro.medium
+
+    steps:
+      - checkout
+
+      - run:
+          name: Test PocketFold
+          command: |
+            python3 -m unittest discover -s tests -v
+            swift test --package-path mobile-layout
+
+      - run:
+          name: Download emulator source
+          command: |
+            git clone --depth 1 --branch master https://github.com/JMillz269/Neroli.git upstream
+            git -C upstream submodule update --init --recursive
+
+      - run:
+          name: Install build tools
+          command: |
+            for formula in cmake ninja pkg-config; do
+              brew list --versions "$formula" >/dev/null 2>&1 || brew install "$formula"
+            done
+            xcodebuild -version
+
+      - run:
+          name: Configure emulator
+          working_directory: ~/project/upstream
+          command: ./.ci/ios.sh configure
+          no_output_timeout: 30m
+
+      - run:
+          name: Compile emulator
+          working_directory: ~/project/upstream
+          command: ./.ci/ios.sh build
+          no_output_timeout: 30m
+
+      - run:
+          name: Package emulator
+          working_directory: ~/project/upstream
+          command: ./.ci/ios.sh package
+          no_output_timeout: 30m
+
+      - run:
+          name: Apply PocketFold branding
+          command: |
+            mkdir -p output
+            python3 tools/brand_ipa.py upstream/artifacts/Neroli-unsigned.ipa output/PocketFold-unsigned.ipa --name PocketFold
+            git -C upstream rev-parse HEAD > output/source-revisions.txt
+            git -C upstream submodule status --recursive >> output/source-revisions.txt
+            cp upstream/LICENSE.txt output/UPSTREAM-LICENSE.txt
+            cp LICENSE output/KIT-LICENSE.txt
+            cp README.md output/README.md
+
+      - store_artifacts:
+          path: output
+
+workflows:
+  pocketfold:
+    jobs:
+      - build
