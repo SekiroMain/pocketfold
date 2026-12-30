@@ -1,88 +1,91 @@
+
 name: Build PocketFold for iPhone
-on:
-  workflow_dispatch:
-    inputs:
-      upstream_ref:
-        description: "Neroli commit SHA, tag or branch (use recorded SHA for repeat builds)"
-        required: true
-        default: "master"
-        type: string
-      runner:
-        description: "Standard GitHub-hosted Mac"
-        required: true
-        default: "macos-26"
-        type: choice
-        options:
-          - macos-26
-          - macos-26-intel
+
+"on": [workflow_dispatch]
+
 permissions:
   contents: read
+
 jobs:
   build:
-    runs-on: ${{ inputs.runner }}
+    runs-on: macos-26
     timeout-minutes: 180
+
     env:
       BOOTSTRAP_ROOT: ${{ github.workspace }}
+
     steps:
       - name: Checkout PocketFold
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
       - name: Test mobile screen layout and IPA packaging
         run: |
           set -euo pipefail
           python3 -m unittest discover -s tests -v
           swift test --package-path mobile-layout
-      - name: Checkout genuine upstream emulator
+
+      - name: Checkout emulator
         uses: actions/checkout@v4
         with:
           repository: JMillz269/Neroli
-          ref: ${{ inputs.upstream_ref }}
+          ref: master
           path: upstream
           submodules: recursive
           persist-credentials: false
-      - name: Record source revisions and install build tools
+
+      - name: Install build tools
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p output logs
+
           {
             echo "PocketFold kit: ${GITHUB_SHA}"
             echo "Upstream: https://github.com/JMillz269/Neroli"
             git -C upstream rev-parse HEAD
             git -C upstream submodule status --recursive
           } > output/source-revisions.txt
+
           xcodebuild -version | tee logs/xcode.txt
           xcodebuild -showsdks | tee -a logs/xcode.txt
+
           for formula in cmake ninja pkg-config; do
             brew list --versions "$formula" >/dev/null 2>&1 || brew install "$formula"
           done
-          # Xcode 26 may provide Metal as an optional component.
+
           printf '#include <metal_stdlib>\nusing namespace metal;\nkernel void probe(device int *out [[buffer(0)]], uint id [[thread_position_in_grid]]) { out[id] = 0; }\n' > /tmp/pocketfold-probe.metal
+
           if ! xcrun -sdk iphoneos metal -c /tmp/pocketfold-probe.metal -o /tmp/pocketfold-probe.air; then
             xcodebuild -downloadComponent MetalToolchain
             xcrun -sdk iphoneos metal -c /tmp/pocketfold-probe.metal -o /tmp/pocketfold-probe.air
           fi
+
           df -h
-      - name: Configure real iOS emulator
+
+      - name: Configure emulator
         working-directory: upstream
         shell: bash
         run: |
           set -euo pipefail
           ./.ci/ios.sh configure 2>&1 | tee "$BOOTSTRAP_ROOT/logs/configure.txt"
-      - name: Compile real iOS emulator
+
+      - name: Compile emulator
         working-directory: upstream
         shell: bash
         run: |
           set -euo pipefail
           ./.ci/ios.sh build 2>&1 | tee "$BOOTSTRAP_ROOT/logs/build.txt"
+
       - name: Package unsigned IPA
         working-directory: upstream
         shell: bash
         run: |
           set -euo pipefail
           ./.ci/ios.sh package 2>&1 | tee "$BOOTSTRAP_ROOT/logs/package.txt"
-      - name: Apply PocketFold home-screen name and verify
+
+      - name: Apply PocketFold branding
         shell: bash
         run: |
           set -euo pipefail
@@ -91,14 +94,16 @@ jobs:
           cp README.md output/README.md
           cp LICENSE output/KIT-LICENSE.txt
           (cd output && shasum -a 256 PocketFold-unsigned.ipa > SHA256.txt)
-      - name: Upload unsigned IPA and source provenance
+
+      - name: Upload compiled IPA
         uses: actions/upload-artifact@v4
         with:
           name: PocketFold-unsigned
           path: output/
           if-no-files-found: error
           retention-days: 7
-      - name: Upload diagnostic logs
+
+      - name: Upload build logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -106,4 +111,3 @@ jobs:
           path: logs/
           if-no-files-found: ignore
           retention-days: 7
-
